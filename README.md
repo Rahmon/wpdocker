@@ -54,6 +54,7 @@ You can consider using alternatives:
 	+ [Accessing Container Logs](#accessing-container-logs)
 	+ [Clearing Shared Cache](#clearing-shared-cache)
 	+ [Updating Docker Images](#updating-docker-images)
+		- [Upgrading MariaDB](#upgrading-mariadb)
 	+ [Stopping Global Services](#stopping-global-services)
 * [Tools](#tools)
 	+ [phpMyAdmin](#phpmyadmin)
@@ -225,6 +226,8 @@ Keeping WP Docker up-to-date is important. To update it, you can run the install
 ```bash
 npm install -g @wpdocker/wpdocker
 ```
+
+If you configured WP Docker before it switched to MariaDB 11.8, see [Upgrading MariaDB](#upgrading-mariadb) to upgrade your database.
 
 ---
 
@@ -489,13 +492,61 @@ This command will help keep your environments running smoothly and efficiently.
 
 ### Updating Docker Images
 
-Keeping your Docker images updated is essential for optimal performance and security. To update the Docker images used by WP Docker to the latest available version, use the following command:
+Keeping your Docker images updated is essential for optimal performance and security. To refresh the Docker images used by WP Docker, use the following command:
 
 ```bash
 wpdocker image update
 ```
 
-This command will check which Docker images are present on your system and update them as needed.
+This command checks which of WP Docker's images are already on your system and downloads them again, so you get the latest build of the versions you already use (for example, the newest `mariadb:11.8` build).
+
+It does **not** upgrade images to a new version. It never switches `mariadb:10.3` to `mariadb:11.8` or a PHP image to a newer PHP version, and it skips images that aren't on your system yet. Moving to a new version means changing the configuration that chooses the image: for MariaDB, see [Upgrading MariaDB](#upgrading-mariadb); for PHP, change the `phpfpm` image in the environment's `docker-compose.yml`.
+
+#### Upgrading MariaDB
+
+New installs use MariaDB 11.8. If you configured WP Docker before this change, your global services still run MariaDB 10.3 until you update your global services configuration in `~/.wplocaldocker/global/`. Your existing databases are kept and upgraded automatically the first time MariaDB 11.8 starts.
+
+`wpdocker image update` doesn't do this upgrade. It only downloads the versions already on your system again, and the MariaDB version comes from your global services configuration.
+
+1. Back up all databases while MariaDB 10.3 is still running, and check the file isn't empty:
+
+	```bash
+	docker exec global-mysql-1 mysqldump -uroot -ppassword --all-databases > ~/wpdocker-mariadb-10.3-backup.sql
+	```
+
+2. Stop all environments and the global services, so MariaDB 10.3 shuts down cleanly (don't kill the container or quit Docker instead):
+
+	```bash
+	wpdocker stop all
+	```
+
+3. Update your global services configuration, using one of these options:
+	- Run `wpdocker configure` and answer **Yes** to "Do you want to reset your global services configuration?". This overwrites any customizations you made in `~/.wplocaldocker/global/`.
+	- Or edit `~/.wplocaldocker/global/docker-compose.yml` by hand. In the `mysql` service, change `image: mariadb:10.3` to `image: mariadb:11.8`, add `MARIADB_AUTO_UPGRADE: 1` under `environment:`, and change the config volume to `./config/mysql/config.cnf:/etc/mysql/conf.d/wp-local-docker.cnf:ro`.
+
+4. Start an environment. MariaDB 11.8 is downloaded and upgrades your data on this first start, which may take a little longer:
+
+	```bash
+	wpdocker start <env>
+	```
+
+5. Check the upgrade worked:
+
+	```bash
+	docker exec global-mysql-1 mariadb -V
+	docker logs global-mysql-1 2>&1 | grep -i upgrade
+	```
+
+If the upgrade fails, start MariaDB 11.8 with an empty data volume and restore your backup. Removing the volume deletes all databases, so make sure your backup is good first, and confirm the volume name with `docker volume ls | grep mysqlData`:
+
+```bash
+wpdocker stop all
+docker volume rm global_mysqlData
+wpdocker start <env>
+docker exec -i global-mysql-1 mariadb -uroot -ppassword < ~/wpdocker-mariadb-10.3-backup.sql
+```
+
+Inside the MariaDB 11.8 container, use `mariadb` and `mariadb-dump`; the `mysql` and `mysqldump` commands no longer exist there.
 
 ### Stopping Global Services
 
