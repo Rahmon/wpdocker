@@ -6,6 +6,13 @@ All notable changes to this project will be documented in this file, per [the Ke
 ### Added
 
 ### Changed
+
+### Fixed
+
+### Removes
+
+## [1.5.0] - 2026-12-24
+### Changed
 - Global MariaDB image upgraded from 10.3 to 11.8. Existing installs stay on 10.3 until the global services configuration is updated; see [Upgrading MariaDB](README.md#upgrading-mariadb)
 
 ### Fixed
