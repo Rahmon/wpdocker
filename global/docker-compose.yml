@@ -25,6 +25,7 @@ services:
         ipv4_address: 10.0.0.3
   mysql:
     image: mariadb:11.8
+    stop_grace_period: 1m
     volumes:
       - ./config/mysql/config.cnf:/etc/mysql/conf.d/wp-local-docker.cnf:ro
       - mysqlData:/var/lib/mysql
