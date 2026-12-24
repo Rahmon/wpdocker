@@ -514,15 +514,16 @@ New installs use MariaDB 11.8. If you configured WP Docker before this change, y
 	docker exec global-mysql-1 mysqldump -uroot -ppassword --all-databases > ~/wpdocker-mariadb-10.3-backup.sql
 	```
 
-2. Stop all environments and the global services, so MariaDB 10.3 shuts down cleanly (don't kill the container or quit Docker instead):
+2. Shut down MariaDB 10.3 cleanly, then stop all environments and the global services. MariaDB 11.8 can't upgrade data from a MariaDB 10.3 that was killed instead of shut down, and `wpdocker stop all` alone may not give it enough time to shut down:
 
 	```bash
+	docker exec global-mysql-1 mysqladmin -uroot -ppassword shutdown
 	wpdocker stop all
 	```
 
 3. Update your global services configuration, using one of these options:
 	- Run `wpdocker configure` and answer **Yes** to "Do you want to reset your global services configuration?". This overwrites any customizations you made in `~/.wplocaldocker/global/`.
-	- Or edit `~/.wplocaldocker/global/docker-compose.yml` by hand. In the `mysql` service, change `image: mariadb:10.3` to `image: mariadb:11.8`, add `MARIADB_AUTO_UPGRADE: 1` under `environment:`, and change the config volume to `./config/mysql/config.cnf:/etc/mysql/conf.d/wp-local-docker.cnf:ro`.
+	- Or edit `~/.wplocaldocker/global/docker-compose.yml` by hand. In the `mysql` service, change `image: mariadb:10.3` to `image: mariadb:11.8`, add `stop_grace_period: 1m` below the image, add `MARIADB_AUTO_UPGRADE: 1` under `environment:`, and change the config volume to `./config/mysql/config.cnf:/etc/mysql/conf.d/wp-local-docker.cnf:ro`.
 
 4. Start an environment. MariaDB 11.8 is downloaded and upgrades your data on this first start, which may take a little longer:
 
