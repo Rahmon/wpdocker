@@ -1,7 +1,7 @@
 // These have to exist, so we don't bother checking if they exist on the system first
 exports.globalImages = {
 	'nginx-proxy': 'jwilder/nginx-proxy:alpine',
-	mysql: 'mariadb:10.3',
+	mysql: 'mariadb:11.8',
 	mailcatcher: 'schickling/mailcatcher',
 	phpmyadmin: 'phpmyadmin',
 };

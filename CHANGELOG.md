@@ -11,6 +11,17 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ### Removes
 
+## [1.5.0] - 2026-12-24
+### Changed
+- Global MariaDB image upgraded from 10.3 to 11.8. Existing installs stay on 10.3 until the global services configuration is updated; see [Upgrading MariaDB](README.md#upgrading-mariadb)
+
+### Fixed
+- Custom MariaDB settings in `global/config/mysql/config.cnf` are now applied (the file was mounted into a directory MariaDB doesn't read). This raises `max_allowed_packet` to 1G and `innodb_buffer_pool_size` to 512M
+- MariaDB now gets up to 1 minute to shut down when the global services stop, instead of being killed by Docker's stop timeout, which could leave its data needing crash recovery
+
+### Removes
+- `max_connections = 20` from the global MariaDB config, so the MariaDB default (151) is used
+
 ## [1.4.0] - 2026-11-11
 ### Added
 - Quick create: `wpdocker create <hostname>` (and `wpdocker new <hostname>`) creates a complete environment with no prompts, using the same defaults as the interactive flow
@@ -63,4 +74,4 @@ All notable changes to this project will be documented in this file, per [the Ke
 ## [1.0.0] - 2024-12-22
 Initial fork from 10updocker
 
-[Unreleased]: https://github.com/Rahmon/wpdocker/compare/master...develop
+[Unreleased]: https://github.com/Rahmon/wpdocker/compare/main...develop
