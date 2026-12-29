@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file, per [the Ke
 - `wpdocker upgrade` adds the forwarder to existing sites, unless their `phpfpm` service has a custom startup configuration. Only needed for sites on PHP 8.4 or 8.5 that call `.localhost` sites
 
 ### Fixed
+- Docker Compose no longer warns that the `version` attribute is obsolete. New sites don't include it, and `wpdocker upgrade` removes it from existing sites. For the global services, remove the `version` line from `~/.wplocaldocker/global/docker-compose.yml` by hand
 
 ### Removes
 
