@@ -23,8 +23,6 @@ module.exports = function makeDockerCompose(spinner) {
 		const wpsnapshotsDir = await config.get('snapshotsPath');
 
 		const baseConfig = {
-			// use version 2 so we can use limits
-			version: '2.2',
 			services: {
 				memcached: {
 					image: images['memcached'],
