@@ -1,6 +1,7 @@
 const { resolve, join } = require('path');
 
 const config = require('../../configure');
+const { isLocalhostDomain } = require('../../helpers');
 
 module.exports = function makeUpdateHosts(which, sudo, spinner) {
 	return async (hosts) => {
@@ -9,11 +10,16 @@ module.exports = function makeUpdateHosts(which, sudo, spinner) {
 			return;
 		}
 
+		const hostsToAdd = hosts.filter((host) => !isLocalhostDomain(host));
+		if (hostsToAdd.length === 0) {
+			return;
+		}
+
 		const node = await which('node');
 		const hostsScript = join(resolve(__dirname, '../../..'), 'hosts.js');
 
 		await new Promise((resolve) => {
-			const command = `${node} "${hostsScript}" add ${hosts.join(' ')}`;
+			const command = `${node} "${hostsScript}" add ${hostsToAdd.join(' ')}`;
 			sudo.exec(command, { name: 'WP Docker' }, (err) => {
 				if (err) {
 					if (spinner) {
