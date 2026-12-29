@@ -71,7 +71,6 @@ exports[`makeDockerCompose matches snapshot for a standard non-linux environment
       ],
     },
   },
-  "version": "2.2",
   "volumes": {
     "wplocaldockerCache": {
       "external": true,
