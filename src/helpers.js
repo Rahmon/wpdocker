@@ -29,4 +29,9 @@ const removeEndSlashes = function (string) {
 	return unleadingslashit(untrailingslashit(string));
 };
 
-module.exports = { unleadingslashit, untrailingslashit, removeEndSlashes };
+// macOS resolves these to 127.0.0.1, so they need no hosts file entry.
+const isLocalhostDomain = function (host) {
+	return /.\.localhost$/i.test(host);
+};
+
+module.exports = { unleadingslashit, untrailingslashit, removeEndSlashes, isLocalhostDomain };

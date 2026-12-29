@@ -4,6 +4,17 @@ const path = require('path');
 const { readYaml } = require('../../src/utils/yaml');
 const { globalImages } = require('../../src/docker-images');
 
+describe('global DNS service', () => {
+	it('routes .test and .localhost to the gateway', () => {
+		const compose = readYaml(path.join(__dirname, '../../global/docker-compose.yml'));
+
+		expect(compose.services.dns.command).toBe(
+			'-A /test/10.0.0.3 -A /localhost/10.0.0.3 --log-facility=-',
+		);
+		expect(compose.services.gateway.networks.wplocaldocker.ipv4_address).toBe('10.0.0.3');
+	});
+});
+
 describe('global MariaDB service', () => {
 	const compose = readYaml(path.join(__dirname, '../../global/docker-compose.yml'));
 	const { mysql } = compose.services;

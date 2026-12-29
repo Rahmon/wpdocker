@@ -261,6 +261,33 @@ describe('makeInquirer — top-level field passthrough', () => {
 	});
 });
 
+describe('hostname prompt messages', () => {
+	async function getQuestion(questionName) {
+		const prompt = stubPrompt({});
+		await makeInquirer({ prompt })({});
+		return prompt.mock.calls[0][0].find(({ name }) => name === questionName);
+	}
+
+	it('mentions .localhost after the recommended .test hostname', async () => {
+		const { message } = await getQuestion('hostname');
+		expect(message).toContain('(Ex: docker.test, or docker.localhost)');
+	});
+
+	it.each(['foo.test', 'localhost'])('keeps the .test examples for %s', async (hostname) => {
+		const { message } = await getQuestion('extraHosts');
+		expect(message({ hostname })).toBe(
+			'Enter additional hostnames separated by spaces (Ex: docker1.test docker2.test)',
+		);
+	});
+
+	it('suggests .localhost extras and warns about other domains for a .localhost site', async () => {
+		const { message } = await getQuestion('extraHosts');
+		const text = message({ hostname: 'foo.localhost' });
+		expect(text).toContain('docker1.localhost docker2.localhost');
+		expect(text).toContain('need a hosts file entry');
+	});
+});
+
 describe('DEFAULTS', () => {
 	it('offers PHP 8.3 as the interactive default', async () => {
 		const prompt = stubPrompt({});

@@ -1,7 +1,6 @@
 const { execSync } = require('child_process');
 
 const envUtils = require('../env-utils');
-const gateway = require('../gateway');
 const environment = require('../environment');
 const makeCommand = require('../utils/make-command');
 const makeSpinner = require('../utils/make-spinner');
@@ -44,7 +43,6 @@ exports.handler = makeCommand(async ({ container, cmd, env, verbose }) => {
 	const isRunning = await compose.isRunning(envPath);
 	if (!isRunning) {
 		spinner && spinner.info('Environment is not running, starting it...');
-		await gateway.startGlobal(spinner);
 		await environment.start(envSlug, spinner);
 	}
 

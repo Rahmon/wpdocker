@@ -11,6 +11,20 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ### Removes
 
+## [1.6.0] - 2026-12-29
+### Added
+- `wpdocker create --random` creates a site with a random `.localhost` hostname, using the quick create defaults
+- `.localhost` sites: hostnames ending in `.localhost` are not added to the hosts file, so creating and deleting these sites never asks for the admin password; see [Sites Without a Hosts Entry](README.md#sites-without-a-hosts-entry)
+- New sites include a small forwarder in the PHP container, so that PHP 8.4 and 8.5 can call `.localhost` sites (their curl version always connects `*.localhost` to the container itself)
+
+### Changed
+- The hostname prompts of `wpdocker create` mention `.localhost`
+- The global DNS service also resolves `*.localhost` to the gateway. Existing installs get this rule the first time a `.localhost` site is created or started, unless the `dns` command was customized
+- `wpdocker upgrade` adds the forwarder to existing sites, unless their `phpfpm` service has a custom startup configuration. Only needed for sites on PHP 8.4 or 8.5 that call `.localhost` sites
+
+### Fixed
+- Docker Compose no longer warns that the `version` attribute is obsolete. New sites don't include it, and `wpdocker upgrade` removes it from existing sites. For the global services, remove the `version` line from `~/.wplocaldocker/global/docker-compose.yml` by hand
+
 ## [1.5.0] - 2026-12-24
 ### Changed
 - Global MariaDB image upgraded from 10.3 to 11.8. Existing installs stay on 10.3 until the global services configuration is updated; see [Upgrading MariaDB](README.md#upgrading-mariadb)

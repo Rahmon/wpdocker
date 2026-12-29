@@ -1,5 +1,11 @@
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const hostile = require('hostile');
+
 const mockCompose = {
 	down: jest.fn(),
 	upAll: jest.fn(),
@@ -8,6 +14,7 @@ const mockCompose = {
 };
 
 const mockGateway = {
+	ensureLocalhostDns: jest.fn(),
 	startGlobal: jest.fn(),
 	stopGlobal: jest.fn(),
 	restartGlobal: jest.fn(),
@@ -19,6 +26,7 @@ const mockDatabase = {
 
 const mockEnvUtils = {
 	getPathOrError: jest.fn(),
+	envPath: jest.fn(),
 	envSlug: jest.fn(),
 	getEnvHosts: jest.fn(),
 	getAllEnvironments: jest.fn(),
@@ -68,6 +76,7 @@ const SSL_DIR = '/home/user/.wplocaldocker/global/ssl-certs';
 
 beforeEach(() => {
 	mockEnvUtils.getPathOrError.mockResolvedValue(ENV_PATH);
+	mockEnvUtils.envPath.mockImplementation(async (env) => `/sites/${env}`);
 	mockEnvUtils.envSlug.mockReturnValue(ENV_SLUG);
 	mockEnvUtils.getEnvHosts.mockResolvedValue(ENV_HOSTS);
 	mockEnvUtils.getAllEnvironments.mockResolvedValue([ENV_NAME]);
@@ -241,6 +250,103 @@ describe('environment', () => {
 
 			expect(spinner.warn).toHaveBeenCalled();
 		});
+
+		describe('hosts file entries', () => {
+			const HOSTS_SCRIPT = path.resolve(__dirname, '../../hosts.js');
+			const realHostsFile = hostile.HOSTS;
+			let tmpDir;
+
+			beforeEach(() => {
+				tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wpdocker-hosts-'));
+				hostile.HOSTS = path.join(tmpDir, 'hosts');
+				mockConfig.get.mockResolvedValue(true);
+				mockSudo.exec.mockClear();
+			});
+
+			afterEach(() => {
+				hostile.HOSTS = realHostsFile;
+				fs.rmSync(tmpDir, { recursive: true, force: true });
+			});
+
+			const deleteWith = async (envHosts, lines) => {
+				fs.writeFileSync(hostile.HOSTS, ['127.0.0.1 localhost', ...lines, ''].join('\n'));
+				mockEnvUtils.getEnvHosts.mockResolvedValue(envHosts);
+				const spinner = makeSpinner();
+				await environment.deleteEnv(ENV_NAME, spinner);
+				return spinner;
+			};
+			const expectRemoved = (hosts) => {
+				expect(mockSudo.exec).toHaveBeenCalledTimes(1);
+				expect(mockSudo.exec).toHaveBeenCalledWith(
+					`/usr/local/bin/node "${HOSTS_SCRIPT}" remove ${hosts}`,
+					{ name: 'WP Docker' },
+					expect.any(Function),
+				);
+			};
+
+			it('removes every .test hostname without reading the hosts file', async () => {
+				const get = jest.spyOn(hostile, 'get');
+				await deleteWith(ENV_HOSTS, []);
+
+				expectRemoved('mysite.test www.mysite.test');
+				expect(get).not.toHaveBeenCalled();
+				get.mockRestore();
+			});
+
+			it('does not call sudo for .localhost hostnames without an entry', async () => {
+				const spinner = await deleteWith(
+					['foo.localhost', 'www.foo.localhost'],
+					['# 127.0.0.1 foo.localhost www.foo.localhost', '127.0.0.1 barfoo.localhost'],
+				);
+
+				expect(mockSudo.exec).not.toHaveBeenCalled();
+				expect(spinner.start).not.toHaveBeenCalledWith('Removing host file entries...');
+				expect(spinner.warn).not.toHaveBeenCalled();
+			});
+
+			it.each(['127.0.0.1', '::1'])(
+				'removes a leftover .localhost entry for %s',
+				async (ip) => {
+					await deleteWith(
+						['foo.localhost', 'www.foo.localhost'],
+						[`${ip} foo.localhost www.foo.localhost`],
+					);
+
+					expectRemoved('foo.localhost www.foo.localhost');
+				},
+			);
+
+			it('removes only the other hostnames of a mixed site', async () => {
+				await deleteWith(['foo.localhost', 'foo.test'], ['127.0.0.1 foo.test']);
+
+				expectRemoved('foo.test');
+			});
+
+			it('removes the whole leftover entry of a mixed site', async () => {
+				await deleteWith(
+					['foo.localhost', 'foo.test'],
+					['127.0.0.1 foo.localhost foo.test'],
+				);
+
+				expectRemoved('foo.localhost foo.test');
+			});
+
+			it('leaves out a .localhost entry that was added separately', async () => {
+				await deleteWith(
+					['foo.localhost', 'foo.test'],
+					['127.0.0.1 foo.localhost', '127.0.0.1 foo.test'],
+				);
+
+				expectRemoved('foo.test');
+			});
+
+			it('does not call sudo for a leftover entry when manageHosts=false', async () => {
+				mockConfig.get.mockResolvedValue(false);
+				await deleteWith(['foo.localhost'], ['127.0.0.1 foo.localhost']);
+
+				expect(mockSudo.exec).not.toHaveBeenCalled();
+			});
+		});
 	});
 
 	describe('startAll', () => {
@@ -253,6 +359,52 @@ describe('environment', () => {
 			// startGlobal: 1 from startAll + 1 per start() call = 3 total
 			expect(mockGateway.startGlobal).toHaveBeenCalledTimes(3);
 			expect(mockCompose.upAll).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	describe('DNS rule for .localhost', () => {
+		let callOrder;
+
+		beforeEach(() => {
+			callOrder = [];
+			mockGateway.ensureLocalhostDns.mockImplementation((hosts) => {
+				callOrder.push(['dns', hosts]);
+			});
+			mockGateway.startGlobal.mockImplementation(async () => {
+				callOrder.push(['startGlobal']);
+			});
+			mockEnvUtils.getEnvHosts.mockImplementation(async (envPath) =>
+				envPath === '/sites/site-b' ? ['b.localhost', 'c.localhost'] : ['a.test'],
+			);
+		});
+
+		afterEach(() => {
+			mockGateway.ensureLocalhostDns.mockReset();
+		});
+
+		it.each(['start', 'restart'])('%s checks the hostnames before startGlobal', async (fn) => {
+			mockEnvUtils.getPathOrError.mockResolvedValue('/sites/site-b');
+			await environment[fn]('site-b', makeSpinner());
+
+			expect(callOrder).toEqual([['dns', ['b.localhost', 'c.localhost']], ['startGlobal']]);
+		});
+
+		it.each(['startAll', 'restartAll'])(
+			'%s checks every site before the first startGlobal',
+			async (fn) => {
+				mockEnvUtils.getAllEnvironments.mockResolvedValue(['site-a', 'site-b']);
+				await environment[fn](makeSpinner());
+
+				expect(callOrder[0]).toEqual(['dns', ['a.test', 'b.localhost', 'c.localhost']]);
+				expect(callOrder.filter(([name]) => name === 'startGlobal')).not.toHaveLength(0);
+			},
+		);
+
+		it.each([false, undefined])('start works when the hostnames are %s', async (envHosts) => {
+			mockEnvUtils.getEnvHosts.mockResolvedValue(envHosts);
+			await environment.start(ENV_NAME, makeSpinner());
+
+			expect(callOrder).toEqual([['dns', []], ['startGlobal']]);
 		});
 	});
 

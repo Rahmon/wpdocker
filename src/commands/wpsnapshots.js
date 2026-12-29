@@ -4,7 +4,6 @@ const makeCommand = require('../utils/make-command');
 const makeSpinner = require('../utils/make-spinner');
 const shellEscape = require('shell-escape');
 const envUtils = require('../env-utils');
-const gateway = require('../gateway');
 const environment = require('../environment');
 const compose = require('../utils/docker-compose');
 
@@ -38,7 +37,6 @@ exports.handler = makeCommand(async function ({ env, verbose }) {
 	const isRunning = await compose.isRunning(envPath);
 	if (!isRunning) {
 		spinner && spinner.info('Environment is not running, starting it...');
-		await gateway.startGlobal(spinner);
 		await environment.start(envSlug, spinner);
 	}
 

@@ -1,7 +1,6 @@
 const { EOL } = require('os');
 
 const envUtils = require('../env-utils');
-const gateway = require('../gateway');
 const environment = require('../environment');
 const makeCommand = require('../utils/make-command');
 const makeSpinner = require('../utils/make-spinner');
@@ -68,7 +67,6 @@ exports.handler = makeCommand(async ({ verbose, container, env, tail }) => {
 		out.split(EOL).filter((line) => line.trim().length > 0).length <= 2
 	) {
 		spinner && spinner.info('Environment is not running, starting it...');
-		await gateway.startGlobal(spinner);
 		await environment.start(envSlug, spinner);
 	}
 

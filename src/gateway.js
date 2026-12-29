@@ -2,15 +2,22 @@ const fs = require('fs');
 const path = require('path');
 const { EOL } = require('os');
 
+const chalk = require('chalk');
 const nc = require('netcat/client');
 
 const envUtils = require('./env-utils');
 const config = require('./configure');
 const makeDocker = require('./utils/make-docker');
 const compose = require('./utils/docker-compose');
+const { isLocalhostDomain } = require('./helpers');
 
 // Tracks if we've started global inside of this session
 let started = false;
+
+let dnsWarningShown = false;
+
+const DEFAULT_DNS_COMMAND = '-A /test/10.0.0.3 --log-facility=-';
+const LOCALHOST_DNS_RULE = '-A /localhost/10.0.0.3';
 
 async function ensureNetworkExists(docker, spinner) {
 	if (!spinner) {
@@ -142,6 +149,79 @@ function waitForDB(spinner) {
 	});
 }
 
+// Not parsed as YAML: writing it back would drop the user's comments.
+function findDnsServiceLines(lines) {
+	const indexes = [];
+	let inServices = false;
+	let serviceIndent = null;
+	let inDns = false;
+
+	lines.forEach((line, index) => {
+		if (/^\s*(#|$)/.test(line)) {
+			return;
+		}
+
+		const indent = line.search(/\S/);
+		if (indent === 0) {
+			inServices = /^services:/.test(line);
+			inDns = false;
+		} else if (inServices) {
+			serviceIndent = serviceIndent === null ? indent : serviceIndent;
+			if (indent <= serviceIndent) {
+				inDns = /^\s*dns:/.test(line);
+			} else if (inDns) {
+				indexes.push(index);
+			}
+		}
+	});
+
+	return indexes;
+}
+
+/** Call before `startGlobal`: it runs once per process, so a later edit is not applied. */
+function ensureLocalhostDns(hosts, spinner) {
+	if (!hosts.some(isLocalhostDomain)) {
+		return;
+	}
+
+	const composeFile = path.join(config.getGlobalDirectory(), 'docker-compose.yml');
+	if (!fs.existsSync(composeFile)) {
+		return;
+	}
+
+	// utf8 would corrupt any bytes in the file that are not valid UTF-8.
+	const lines = fs.readFileSync(composeFile, 'latin1').split('\n');
+	const dnsLines = findDnsServiceLines(lines);
+
+	if (dnsLines.some((index) => /\/localhost\/(\S*\/)?10\.0\.0\.3(?![\d.])/.test(lines[index]))) {
+		return;
+	}
+
+	const commandLine = dnsLines.find((index) => /^\s*command:/.test(lines[index]));
+	const command = commandLine === undefined ? '' : lines[commandLine].replace(/^\s*command:/, '');
+
+	if (command.trim() === DEFAULT_DNS_COMMAND) {
+		lines[commandLine] = lines[commandLine].replace(
+			' --log-facility=-',
+			` ${LOCALHOST_DNS_RULE} --log-facility=-`,
+		);
+		fs.writeFileSync(composeFile, lines.join('\n'), 'latin1');
+		return;
+	}
+
+	if (dnsWarningShown) {
+		return;
+	}
+	dnsWarningShown = true;
+
+	const message = `The dns command in ${composeFile} is customized, so it was not changed. Add "${LOCALHOST_DNS_RULE}" to it, so that sites can reach .localhost sites.`;
+	if (spinner) {
+		spinner.warn(message);
+	} else {
+		console.error(`${chalk.bold.yellow('Warning: ')}${message}`);
+	}
+}
+
 async function startGateway(spinner, pull) {
 	let cwd = path.join(config.getConfigDirectory(), 'global');
 	if (!fs.existsSync(cwd)) {
@@ -261,6 +341,7 @@ async function restartGlobal(spinner) {
 }
 
 module.exports = {
+	ensureLocalhostDns,
 	startGlobal,
 	stopGlobal,
 	restartGlobal,

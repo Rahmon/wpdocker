@@ -12,6 +12,7 @@ const { readYaml, writeYaml } = require('../utils/yaml');
 const envUtils = require('../env-utils');
 const { images } = require('../docker-images');
 const { stop, start } = require('../environment');
+const { addLoopback } = require('../loopback');
 
 exports.command = 'upgrade [<env>]';
 exports.desc = 'Upgrades environment to the latest version.';
@@ -51,8 +52,8 @@ exports.handler = makeCommand({ checkDocker: false }, async ({ verbose, env }) =
 		}
 	}
 
-	// Set docker-compose version.
-	yaml.version = '2.2';
+	// Docker Compose v2 ignores `version` and warns about it.
+	delete yaml.version;
 
 	// Upgrade image.
 	const phpVersion = yaml.services.phpfpm.image.split(':').pop();
@@ -165,6 +166,17 @@ exports.handler = makeCommand({ checkDocker: false }, async ({ verbose, env }) =
 		yaml.services.phpfpm.cap_add.push('SYS_PTRACE');
 	}
 
+	const hasLoopback = addLoopback(yaml.services.phpfpm);
+	if (!hasLoopback) {
+		const message =
+			'The phpfpm service has a custom startup configuration, so the loopback forwarder was not added. This environment may not be able to call .localhost sites.';
+		if (spinner) {
+			spinner.warn(message);
+		} else {
+			console.error(`${chalk.bold.yellow('Warning: ')}${message}`);
+		}
+	}
+
 	// Unlike Mac and Windows, Docker is a first class citizen on Linux
 	// and doesn't have any kind of translation layer between users and the
 	// file system. Because of this the phpfpm container will be running as the
@@ -207,6 +219,14 @@ exports.handler = makeCommand({ checkDocker: false }, async ({ verbose, env }) =
 		path.join(envUtils.srcPath, 'containers'),
 		path.join(envPath, '.containers'),
 	);
+
+	// Copying all of `config` would overwrite the site's customized files.
+	if (hasLoopback) {
+		await fsExtra.copy(
+			path.join(envUtils.srcPath, 'config', 'loopback'),
+			path.join(envPath, 'config', 'loopback'),
+		);
+	}
 
 	try {
 		await writeYaml(dockerCompose, yaml);

@@ -40,6 +40,10 @@ exports[`makeDockerCompose matches snapshot for a standard non-linux environment
       "cap_add": [
         "SYS_PTRACE",
       ],
+      "command": [
+        "bash",
+        "/opt/wpdocker/start.sh",
+      ],
       "depends_on": [
         "memcached",
       ],
@@ -59,6 +63,7 @@ exports[`makeDockerCompose matches snapshot for a standard non-linux environment
         "./wordpress:/var/www/html:cached",
         "./config/php-fpm/docker-php-ext-xdebug.ini:/etc/php/8.2/fpm/conf.d/docker-php-ext-xdebug.ini:cached",
         "wplocaldockerCache:/var/www/.wp-cli/cache:cached",
+        "./config/loopback:/opt/wpdocker:cached",
         "~/.ssh:/home/www-data/.ssh:cached",
         "/home/testuser/.wpsnapshots:/home/www-data/.wpsnapshots:cached",
         "~/.aws:/home/www-data/.aws:cached,ro",
@@ -66,7 +71,6 @@ exports[`makeDockerCompose matches snapshot for a standard non-linux environment
       ],
     },
   },
-  "version": "2.2",
   "volumes": {
     "wplocaldockerCache": {
       "external": true,

@@ -5,6 +5,7 @@ const inquirer = require('inquirer');
 const sudo = require('@vscode/sudo-prompt');
 const chalk = require('chalk');
 const which = require('which');
+const hostile = require('hostile');
 
 const config = require('./configure');
 const promptValidators = require('./prompt-validators');
@@ -12,11 +13,25 @@ const database = require('./database');
 const envUtils = require('./env-utils');
 const gateway = require('./gateway');
 const compose = require('./utils/docker-compose');
+const { isLocalhostDomain } = require('./helpers');
+
+async function ensureDns(envPaths, spinner) {
+	const envHosts = await Promise.all(envPaths.map((envPath) => envUtils.getEnvHosts(envPath)));
+
+	// `getEnvHosts` returns false without a config file, as during create.
+	gateway.ensureLocalhostDns(envHosts.flat().filter(Boolean), spinner);
+}
+
+async function ensureDnsForAll(envs, spinner) {
+	const envPaths = await Promise.all(envs.map((env) => envUtils.envPath(env)));
+	await ensureDns(envPaths, spinner);
+}
 
 async function start(env, spinner, pull) {
 	const envPath = await envUtils.getPathOrError(env, spinner);
 	const envSlug = envUtils.envSlug(env);
 
+	await ensureDns([envPath], spinner);
 	await gateway.startGlobal(spinner, pull);
 
 	const composeArgs = {
@@ -79,6 +94,7 @@ async function restart(env, spinner) {
 	const envPath = await envUtils.getPathOrError(env, spinner);
 	const envSlug = envUtils.envSlug(env);
 
+	await ensureDns([envPath], spinner);
 	await gateway.startGlobal(spinner);
 
 	if (spinner) {
@@ -114,6 +130,21 @@ async function restart(env, spinner) {
 	if (spinner) {
 		spinner.succeed(`${chalk.cyan(envSlug)} has started...`);
 	}
+}
+
+// Older versions wrote all hostnames on one line, and `hosts.js` removes only exact matches.
+function getHostsToDelete(envHosts) {
+	const otherHosts = envHosts.filter((host) => !isLocalhostDomain(host));
+	if (otherHosts.length === envHosts.length) {
+		return envHosts;
+	}
+
+	const line = envHosts.join(' ');
+	const hasOldEntry = hostile
+		.get(false)
+		.some(([ip, hosts]) => ['::1', '127.0.0.1'].includes(ip) && hosts === line);
+
+	return hasOldEntry ? envHosts : otherHosts;
 }
 
 async function deleteEnv(env, spinner) {
@@ -191,6 +222,11 @@ async function deleteEnv(env, spinner) {
 
 	if ((await config.get('manageHosts')) === true) {
 		try {
+			const hostsToDelete = getHostsToDelete(envHosts).join(' ');
+			if (!hostsToDelete) {
+				return;
+			}
+
 			if (spinner) {
 				spinner.start('Removing host file entries...');
 			} else {
@@ -200,7 +236,6 @@ async function deleteEnv(env, spinner) {
 			const sudoOptions = { name: 'WP Docker' };
 			const node = await which('node');
 			const hostsScript = path.join(path.resolve(__dirname, '..'), 'hosts.js');
-			const hostsToDelete = envHosts.join(' ');
 
 			await new Promise((resolve) => {
 				if (!spinner) {
@@ -251,6 +286,7 @@ async function deleteEnv(env, spinner) {
 async function startAll(spinner, pull) {
 	const envs = await envUtils.getAllEnvironments();
 
+	await ensureDnsForAll(envs, spinner);
 	await gateway.startGlobal(spinner, pull);
 
 	for (let i = 0, len = envs.length; i < len; i++) {
@@ -270,6 +306,8 @@ async function stopAll(spinner) {
 
 async function restartAll(spinner) {
 	const envs = await envUtils.getAllEnvironments();
+
+	await ensureDnsForAll(envs, spinner);
 
 	for (let i = 0, len = envs.length; i < len; i++) {
 		await restart(envs[i], spinner);
