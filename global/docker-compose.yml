@@ -1,4 +1,3 @@
-version: '2.4'
 services:
   # Site containers use this DNS server; 10.0.0.3 is the gateway.
   dns:
