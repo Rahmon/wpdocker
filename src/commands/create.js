@@ -3,9 +3,10 @@ const fsExtra = require('fs-extra');
 const sudo = require('@vscode/sudo-prompt');
 const which = require('which');
 
-const { startGlobal } = require('../gateway');
+const { ensureLocalhostDns, startGlobal } = require('../gateway');
 const environment = require('../environment');
 const envUtils = require('../env-utils');
+const { isLocalhostDomain } = require('../helpers');
 
 const makeSpinner = require('../utils/make-spinner');
 const makeCommand = require('../utils/make-command');
@@ -14,6 +15,7 @@ const displayError = require('../utils/display-error');
 const { replaceLinks } = require('../utils/make-link');
 
 const makeInquirer = require('./create/inquirer');
+const randomHostname = require('./create/random-hostname');
 const makeDockerCompose = require('./create/make-docker-compose');
 const makeFs = require('./create/make-fs');
 const makeSaveYamlFile = require('./create/save-yaml-file');
@@ -58,6 +60,7 @@ async function createCommand(spinner, defaults = {}, prebuiltSettings = null) {
 
 	await makeCopyConfigs(spinner, fsExtra)(settings);
 
+	ensureLocalhostDns(envHosts, spinner);
 	await startGlobal(spinner);
 	await makeDatabase(spinner)(settings.envSlug);
 	await environment.start(settings.envSlug, spinner);
@@ -83,13 +86,23 @@ exports.builder = function (yargs) {
 		describe:
 			'Optional. Hostname for a quick create using the default settings, without prompts.',
 	});
+	yargs.option('random', {
+		type: 'boolean',
+		default: false,
+		describe: 'Quick create with a random .localhost hostname',
+	});
 };
 
 const runCreate = makeCommand(async ({ verbose }, quickSettings) => {
 	const spinner = !verbose ? makeSpinner() : undefined;
 	const answers = await createCommand(spinner, {}, quickSettings);
 
-	if (spinner && !!answers.wordpress && answers.wordpress.type === 'subdomain') {
+	if (
+		spinner &&
+		!!answers.wordpress &&
+		answers.wordpress.type === 'subdomain' &&
+		![].concat(answers.domain).every(isLocalhostDomain)
+	) {
 		spinner.info(
 			'Note: Subdomain multisites require any additional subdomains to be added manually to your hosts file!',
 		);
@@ -100,13 +113,19 @@ const runCreate = makeCommand(async ({ verbose }, quickSettings) => {
 	console.log(replaceLinks(makeBoxen()(info), links));
 });
 
-exports.handler = (argv) => {
+exports.handler = async (argv) => {
 	let quickSettings = null;
 
-	// Validate the hostname before the Docker check and before any filesystem work.
-	if (argv.hostname !== undefined) {
+	// Inside runCreate, the Docker check would run before an invalid hostname is reported.
+	if (argv.hostname !== undefined || argv.random) {
 		try {
-			quickSettings = makeInquirer.buildQuickSettings(argv.hostname);
+			if (argv.hostname !== undefined && argv.random) {
+				throw new Error('Use either a hostname or --random, not both.');
+			}
+
+			quickSettings = makeInquirer.buildQuickSettings(
+				argv.random ? await randomHostname() : argv.hostname,
+			);
 		} catch (err) {
 			displayError(err.message);
 			return undefined;
