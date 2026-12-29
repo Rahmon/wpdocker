@@ -5,6 +5,7 @@ const slugify = require('@sindresorhus/slugify');
 const { cacheVolume } = require('../../env-utils');
 const { images } = require('../../docker-images');
 const config = require('../../configure');
+const { LOOPBACK_COMMAND, LOOPBACK_VOLUME } = require('../../loopback');
 
 module.exports = function makeDockerCompose(spinner) {
 	return async (hosts, settings) => {
@@ -48,10 +49,12 @@ module.exports = function makeDockerCompose(spinner) {
 					depends_on: ['memcached'],
 					networks: ['default', 'wplocaldocker'],
 					dns: ['10.0.0.2'],
+					command: [...LOOPBACK_COMMAND],
 					volumes: [
 						'./wordpress:/var/www/html:cached',
 						`./config/php-fpm/docker-php-ext-xdebug.ini:/etc/php/${phpVersion}/fpm/conf.d/docker-php-ext-xdebug.ini:cached`,
 						`${cacheVolume}:/var/www/.wp-cli/cache:cached`,
+						LOOPBACK_VOLUME,
 					],
 					cap_add: ['SYS_PTRACE'],
 					environment: {
