@@ -1,5 +1,6 @@
 const { validateNotEmpty, parseHostname, parseProxyUrl } = require('../../prompt-validators');
 const { createDefaultProxy } = require('../../env-utils');
+const { isLocalhostDomain } = require('../../helpers');
 
 const phpVersions = [
 	'8.5',
@@ -139,7 +140,8 @@ module.exports = function makeInquirer({ prompt }) {
 			{
 				name: 'hostname',
 				type: 'input',
-				message: 'What is the primary hostname for your site? (Ex: docker.test)',
+				message:
+					'What is the primary hostname for your site? (Ex: docker.test, or docker.localhost to skip the hosts file)',
 				validate: validateNotEmpty,
 				filter: parseHostname,
 				when() {
@@ -158,8 +160,11 @@ module.exports = function makeInquirer({ prompt }) {
 			{
 				name: 'extraHosts',
 				type: 'input',
-				message:
-					'Enter additional hostnames separated by spaces (Ex: docker1.test docker2.test)',
+				message({ hostname }) {
+					return isLocalhostDomain(hostname)
+						? 'Enter additional hostnames separated by spaces (Ex: docker1.localhost docker2.localhost). Other domains, such as .test, need a hosts file entry'
+						: 'Enter additional hostnames separated by spaces (Ex: docker1.test docker2.test)';
+				},
 				filter(value) {
 					return value
 						.split(' ')
