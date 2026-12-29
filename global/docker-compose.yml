@@ -1,12 +1,11 @@
 version: '2.4'
 services:
-  # Run a local dnsmasq server for the containers that will resolve DNS queries and
-  # route any *.test domains to the gateway container
+  # Site containers use this DNS server; 10.0.0.3 is the gateway.
   dns:
     image: 4km3/dnsmasq
     cap_add:
       - NET_ADMIN
-    command: -A /test/10.0.0.3 --log-facility=-
+    command: -A /test/10.0.0.3 -A /localhost/10.0.0.3 --log-facility=-
     networks:
       wplocaldocker:
         ipv4_address: 10.0.0.2
