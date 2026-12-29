@@ -52,8 +52,8 @@ exports.handler = makeCommand({ checkDocker: false }, async ({ verbose, env }) =
 		}
 	}
 
-	// Set docker-compose version.
-	yaml.version = '2.2';
+	// Docker Compose v2 ignores `version` and warns about it.
+	delete yaml.version;
 
 	// Upgrade image.
 	const phpVersion = yaml.services.phpfpm.image.split(':').pop();
