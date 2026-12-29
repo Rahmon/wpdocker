@@ -1,6 +1,11 @@
 'use strict';
 
-const { unleadingslashit, untrailingslashit, removeEndSlashes } = require('../../src/helpers');
+const {
+	unleadingslashit,
+	untrailingslashit,
+	removeEndSlashes,
+	isLocalhostDomain,
+} = require('../../src/helpers');
 
 describe('unleadingslashit', () => {
 	it('removes a leading slash', () => {
@@ -70,4 +75,20 @@ describe('removeEndSlashes', () => {
 	it('handles slashes on both ends with multiple leading slashes', () => {
 		expect(removeEndSlashes('///foo/')).toBe('foo');
 	});
+});
+
+describe('isLocalhostDomain', () => {
+	it.each(['foo.localhost', 'a.foo.localhost', 'Foo.LOCALHOST'])(
+		'returns true for %s',
+		(host) => {
+			expect(isLocalhostDomain(host)).toBe(true);
+		},
+	);
+
+	it.each(['localhost', '.localhost', 'foo.test', 'foolocalhost', 'foo.localhost.test'])(
+		'returns false for %s',
+		(host) => {
+			expect(isLocalhostDomain(host)).toBe(false);
+		},
+	);
 });
