@@ -40,6 +40,7 @@ You can consider using alternatives:
 * [Using WP Docker](#using-wp-docker)
 	+ [Create an Environment](#create-an-environment)
 		- [Quick Create](#quick-create)
+		- [Sites Without a Hosts Entry](#sites-without-a-hosts-entry)
 	+ [Start an Environment](#start-an-environment)
 	+ [Stop an Environment](#stop-an-environment)
 	+ [Configure an Environment](#configure-an-environment)
@@ -271,9 +272,32 @@ WP Docker won't ask you anything. Every option except the hostname uses the same
 
 The hostname gets the same cleanup as the interactive prompt, so `https://my-site.test/` becomes `my-site.test`. When the site is ready, the success message shows the homepage and WP admin URLs along with the admin username and password.
 
-If `manageHosts` is enabled, your operating system may still ask for your password so WP Docker can update the hosts file. To run quick create with no interaction at all (e.g. in CI), turn off hosts file management with `wpdocker configure` (this sets `manageHosts` to `false`).
+If `manageHosts` is enabled, your operating system may still ask for your password so WP Docker can update the hosts file. To run quick create with no interaction at all (e.g. in CI), use a [`.localhost` hostname](#sites-without-a-hosts-entry) or turn off hosts file management with `wpdocker configure` (this sets `manageHosts` to `false`).
 
 We recommend using the `.test` top-level domain (TLD) for your local environments. Why `.test`? This TLD is reserved for software testing and won't be installed into the global Domain Name System. Plus, WP Docker is set up to direct any container-to-container traffic for `.test` TLDs straight to the gateway container. This means features like WP Cron and the REST API will work between environments right out of the box.
+
+#### Sites Without a Hosts Entry
+
+Hostnames ending in `.localhost` already resolve to your computer, so WP Docker doesn't add them to the hosts file. Creating or deleting such a site never asks for your password, which is handy for a site you only need for a quick test:
+
+```bash
+wpdocker create my-site.localhost
+wpdocker delete my-site.localhost
+```
+
+If you don't care about the name, let WP Docker pick one. This is a [quick create](#quick-create) with a random hostname, such as `brave-otter-4821.localhost`, which the success message shows:
+
+```bash
+wpdocker create --random
+```
+
+The site stays until you delete it with `wpdocker delete <hostname>`.
+
+Some limits to know about:
+
+- Browsers generally resolve `*.localhost` themselves, but command-line tools on some Linux and WSL2 setups, and older versions of macOS or Safari, may not.
+- If you installed WP Docker before `.localhost` support, the first time you create or start a `.localhost` site, a DNS rule is added to `~/.wplocaldocker/global/docker-compose.yml` and the DNS container is recreated. If you customized the `dns` command in that file, it is left alone and a warning shows the rule to add by hand.
+- Existing sites on PHP 8.4 or 8.5 can't call `.localhost` sites with curl, which WordPress uses for its HTTP requests, until you [upgrade them](#upgrade-an-environment).
 
 ### Start an Environment
 
@@ -351,6 +375,10 @@ wpdocker upgrade <hostname>
 Replace `<hostname>` with the hostname of the environment you want to upgrade.
 
 This command will help you keep your environments updated with the most recent changes from upstream.
+
+Run it for sites created before `.localhost` support if they use PHP 8.4 or 8.5 and need to call a [`.localhost` site](#sites-without-a-hosts-entry), including themselves. The curl version in those PHP images always connects `*.localhost` to the container itself, so the upgrade adds a small forwarder that passes these connections to the gateway. If you later move an older site to PHP 8.4 or 8.5, upgrade it too. New sites already include the forwarder.
+
+If the `phpfpm` service in the site's `docker-compose.yml` has a custom `command` or `entrypoint`, it is left alone, the forwarder isn't added, and a warning is shown.
 
 ### Delete an Environment
 
