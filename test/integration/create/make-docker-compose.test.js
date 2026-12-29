@@ -163,6 +163,39 @@ describe('makeDockerCompose', () => {
 		process.getuid = savedGetuid;
 	});
 
+	describe('loopback forwarder', () => {
+		const volume = './config/loopback:/opt/wpdocker:cached';
+		const command = ['bash', '/opt/wpdocker/start.sh'];
+		const phpVersions = Object.keys(images)
+			.filter((name) => /^php\d/.test(name))
+			.map((name) => name.replace('php', ''));
+
+		function expectForwarder({ phpfpm }) {
+			expect(phpfpm.command).toEqual(command);
+			expect(phpfpm.volumes.filter((v) => v === volume)).toHaveLength(1);
+		}
+
+		it.each(phpVersions)('is added on php%s', async (php) => {
+			const result = await makeDockerCompose(null)(baseHosts, baseSettings({ php }));
+			expectForwarder(result.services);
+		});
+
+		it('is added to .localhost sites', async () => {
+			const result = await makeDockerCompose(null)(['foo.localhost'], baseSettings());
+			expectForwarder(result.services);
+			expect(result.services.nginx.environment.VIRTUAL_HOST).toBe(
+				'foo.localhost,*.foo.localhost',
+			);
+		});
+
+		it('is added to the linux build variant', async () => {
+			mockOs.platform.mockReturnValue('linux');
+			const result = await makeDockerCompose(null)(baseHosts, baseSettings());
+			expect(result.services.phpfpm.build).toBeDefined();
+			expectForwarder(result.services);
+		});
+	});
+
 	// -----------------------------------------------------------------------
 	// cacheVolume in phpfpm volumes and named volumes section
 	// -----------------------------------------------------------------------
