@@ -70,6 +70,12 @@ ${extra}    volumes:
 		expect(start).toHaveBeenCalledTimes(1);
 	});
 
+	it('removes the obsolete version attribute', async () => {
+		writeCompose();
+		await handler({ env: 'foo.test' });
+		expect(readYaml(composeFile)).not.toHaveProperty('version');
+	});
+
 	it('does not add duplicates when it runs twice', async () => {
 		writeCompose();
 		await handler({ env: 'foo.test' });
