@@ -270,7 +270,7 @@ describe('hostname prompt messages', () => {
 
 	it('mentions .localhost after the recommended .test hostname', async () => {
 		const { message } = await getQuestion('hostname');
-		expect(message).toContain('(Ex: docker.test, or docker.localhost to skip the hosts file)');
+		expect(message).toContain('(Ex: docker.test, or docker.localhost)');
 	});
 
 	it.each(['foo.test', 'localhost'])('keeps the .test examples for %s', async (hostname) => {

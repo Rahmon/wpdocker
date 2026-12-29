@@ -141,7 +141,7 @@ module.exports = function makeInquirer({ prompt }) {
 				name: 'hostname',
 				type: 'input',
 				message:
-					'What is the primary hostname for your site? (Ex: docker.test, or docker.localhost to skip the hosts file)',
+					'What is the primary hostname for your site? (Ex: docker.test, or docker.localhost)',
 				validate: validateNotEmpty,
 				filter: parseHostname,
 				when() {
