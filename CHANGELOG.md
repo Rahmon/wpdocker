@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ## [Unreleased]
 ### Added
+
+### Changed
+
+### Fixed
+
+### Removes
+
+## [1.6.0] - 2026-12-29
+### Added
 - `wpdocker create --random` creates a site with a random `.localhost` hostname, using the quick create defaults
 - `.localhost` sites: hostnames ending in `.localhost` are not added to the hosts file, so creating and deleting these sites never asks for the admin password; see [Sites Without a Hosts Entry](README.md#sites-without-a-hosts-entry)
 - New sites include a small forwarder in the PHP container, so that PHP 8.4 and 8.5 can call `.localhost` sites (their curl version always connects `*.localhost` to the container itself)
@@ -15,8 +24,6 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ### Fixed
 - Docker Compose no longer warns that the `version` attribute is obsolete. New sites don't include it, and `wpdocker upgrade` removes it from existing sites. For the global services, remove the `version` line from `~/.wplocaldocker/global/docker-compose.yml` by hand
-
-### Removes
 
 ## [1.5.0] - 2026-12-24
 ### Changed
